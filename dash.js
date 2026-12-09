@@ -762,7 +762,7 @@ async function qPump() {
 
 /* ───────── ⑦ أكثر عن الدروس (المواد المتابَعة فقط) ───────── */
 const LTGT = [['الفقه', '#1769CF'], ['العربية', '#E0791A'], ['الإيمانية', '#1E8E5E'], ['التاريخ', '#8E44AD']];
-const LES = { cell: null, q: '', shown: 60, log: false, al: null, on: (() => { const v = LS.get('lesSubj'); return Array.isArray(v) && v.length ? v : [0, 1, 2, 3]; })() };
+const LES = { cell: null, q: '', shown: 60, log: false, al: null, unit: LS.get('lesUnit') === 'month' ? 'month' : 'week', on: (() => { const v = LS.get('lesSubj'); return Array.isArray(v) && v.length ? v : [0, 1, 2, 3]; })() };
 const VAGUE = new Set(['درس', 'دروس', 'مراجعه', 'مراجعات', 'تمارين', 'تمرين', 'تطبيقات', 'تطبيق', 'واجبات', 'واجب', 'تقويم', 'اختبار', 'حفظ', 'نشاط', 'انشطه', 'متابعه', 'لا يوجد', 'لا شيء', 'عام']);
 const isVague = t => { const n = norm(t).replace(/[^؀-ۿa-z0-9 ]/g, '').trim(); return !n || n.length < 4 || VAGUE.has(n); };
 const sjName = i => SJ[i] || 'غير محددة';
@@ -780,20 +780,32 @@ function studyWeekList(list, d0, d1) {
   }
   return w;
 }
+// خانات الزمن للرسوم: أسابيع الدراسة أو الأشهر داخل الفترة
+function lesBuckets(cl, d0, e) {
+  if (LES.unit === 'week') return studyWeekList(cl, d0, e).map(w => ({ a: w, b: w + 6, lab: dTiny(w), tag: '' }));
+  const out = [];
+  for (let k = mKey(Math.max(d0, FIRST)), k1 = mKey(e); k <= k1; k++) {
+    const a = Math.max(mStart(k), d0, FIRST), b = Math.min(mEnd(k), e);
+    if (!studyWeekList(cl, a, b).length) continue;
+    const tag = mEnd(k) > NDAYS - 1 ? 'جارٍ' : HOLI.some(h => h[0] <= mEnd(k) && h[1] >= mStart(k)) ? 'عطلة' : '';
+    out.push({ a, b, lab: MONTHS[k % 12], tag });
+  }
+  return out;
+}
 function ring(p, col) { const a = Math.round(p * 360); return `<span class="lring" style="background:conic-gradient(${col} ${a}deg, var(--surface-2) 0)"><i></i></span>`; }
 function renderLes(ok) {
   const on = LES.on.filter(i => i >= 0 && i < LTGT.length);
   const cl = selClasses(ok), e = Math.min(F.d1, NDAYS - 1);
   const L = cf2.allFiltered().map(x => Object.assign({ ti_: tgtOf(sjName(x.sj)) }, x)).filter(x => x.ti_ > -1 && on.indexOf(x.ti_) > -1);
-  const weeks = studyWeekList(cl, F.d0, e);
+  const weeks = lesBuckets(cl, F.d0, e);
   // ── الأزرار
   $('lsubj').innerHTML = LTGT.map(([n, col], i) => `<button type="button" data-ls="${i}" aria-pressed="${on.indexOf(i) > -1}" style="--c:${col}"><i></i>${n}</button>`).join('');
   // ── بطاقات المواد
   $('lcards').innerHTML = on.map(ti => {
     const [n, col] = LTGT[ti], X = L.filter(x => x.ti_ === ti);
     const need = cl.filter(c => curHas(c, ti)), done = need.filter(c => X.some(x => x.c === c.id));
-    const per = weeks.map(w => X.filter(x => x.d >= w && x.d <= w + 6).length), mx = Math.max(1, ...per);
-    const bars = per.map(v => `<i style="height:${Math.max(6, v / mx * 100)}%;${v ? '' : 'opacity:.25'}" title="${v}"></i>`).join('');
+    const per = weeks.map(w => X.filter(x => x.d >= w.a && x.d <= w.b).length), mx = Math.max(1, ...per);
+    const bars = per.map((v, i) => `<button type="button" data-lb="${ti}|${weeks[i].a}|${weeks[i].b}" style="height:${Math.max(8, v / mx * 100)}%;${v ? '' : 'opacity:.25'}" title="${weeks[i].lab}: ${v} درس" aria-label="${n} · ${weeks[i].lab}: ${v} درس"${v ? '' : ' disabled'}></button>`).join('');
     return `<div class="lcard" style="--c:${col}">
       <div class="lc-top"><b>${n}</b>${need.length ? ring(done.length / need.length, col) : ''}</div>
       <div class="lc-num"><b>${fmt(X.length)}</b><span>درساً</span></div>
@@ -811,9 +823,11 @@ function renderLes(ok) {
     return `<td><button type="button" class="ldot" data-lc="${k}" style="--c:${LTGT[ti][1]};width:${sz}px;height:${sz}px">${n}</button></td>`;
   }).join('')}</tr>`).join('') || `<tr><td class="snote">لا توجد أقسام</td></tr>`) + '</tbody>';
   // ── الأعمدة الأسبوعية
-  const wk = weeks.map(w => on.map(ti => L.filter(x => x.ti_ === ti && x.d >= w && x.d <= w + 6).length));
+  const wk = weeks.map(w => on.map(ti => L.filter(x => x.ti_ === ti && x.d >= w.a && x.d <= w.b).length));
+  $('lunit').innerHTML = `<button type="button" data-lu="week" aria-pressed="${LES.unit === 'week'}">أسبوع</button><button type="button" data-lu="month" aria-pressed="${LES.unit === 'month'}">شهر</button>`;
+  $('lweeks-t').textContent = LES.unit === 'week' ? 'الدروس كل أسبوع' : 'الدروس كل شهر';
   const wmax = Math.max(1, ...wk.map(a => a.reduce((s, v) => s + v, 0)));
-  $('lweeks').innerHTML = weeks.length ? `<div class="lwbars">${weeks.map((w, i) => { const tot = wk[i].reduce((s, v) => s + v, 0); return `<div class="lwb"><b>${tot || ''}</b><div class="lwstack" style="height:${tot / wmax * 100}%">${wk[i].map((v, j) => v ? `<i style="flex:${v};background:${LTGT[on[j]][1]}"></i>` : '').join('')}</div><span>${dTiny(w)}</span></div>`; }).join('')}</div>
+  $('lweeks').innerHTML = weeks.length ? `<div class="lwbars">${weeks.map((w, i) => { const tot = wk[i].reduce((s, v) => s + v, 0); return `<button type="button" class="lwb" data-lb="-1|${w.a}|${w.b}"${tot ? '' : ' disabled'} aria-label="${w.lab}: ${tot} درس"><b>${tot || ''}</b><div class="lwstack" style="height:${tot / wmax * 100}%">${wk[i].map((v, j) => v ? `<i style="flex:${v};background:${LTGT[on[j]][1]}"></i>` : '').join('')}</div><span>${w.lab}${w.tag ? `<em>${w.tag}</em>` : ''}</span></button>`; }).join('')}</div>
     <div class="lleg">${on.map(ti => `<span><i style="background:${LTGT[ti][1]}"></i>${LTGT[ti][0]}</span>`).join('')}</div>` : '<p class="snote">لا أسابيع دراسة في الفترة</p>';
   // ── التنبيهات
   const titled = L.filter(x => x.ti && !isVague(x.ti));
@@ -847,6 +861,19 @@ function renderLes(ok) {
   }
   LES.L = L;
   return [L.length, lessons.length, 'درس'];
+}
+// دروس خانة زمنية (عمود في بطاقة مادة، أو عمود مكدّس لكل المواد)
+function lesBucket(ti, a, b) {
+  const X = (LES.L || []).filter(x => x.d >= a && x.d <= b && (ti < 0 || x.ti_ === ti)).sort((p, q) => p.d - q.d || p.c - q.c);
+  const col = ti < 0 ? 'var(--p)' : LTGT[ti][1], ttl = ti < 0 ? 'كل المواد' : LTGT[ti][0];
+  const per = a === b ? dShort(a) : `${dTiny(a)} – ${dTiny(b)}`;
+  let html = '', day = null;
+  X.forEach(x => {
+    if (x.d !== day) { day = x.d; html += `<div class="lwk">${dShort(x.d)}</div>`; }
+    html += `<div class="llr${ti < 0 ? '' : ' one'}" style="--c:${LTGT[x.ti_][1]}">${ti < 0 ? `<span class="lsj">${LTGT[x.ti_][0]}</span>` : ''}<span class="lt">${x.ti ? esc(x.ti) : '<span class="muted-t">بلا عنوان</span>'}</span><span class="lcl">${esc(classes[x.c].name)} · ${esc(teachers[x.t].name)}</span></div>`;
+  });
+  $('lsm-card').innerHTML = `<div class="st-h"><div><b style="color:${col}">${ttl}</b><small>${per} · ${fmt(X.length)} درس</small></div><button class="xbtn" type="button" data-lx aria-label="إغلاق">×</button></div><div class="lbk">${html || '<p class="sr-hint">لا دروس</p>'}</div>`;
+  $('lsm').hidden = false;
 }
 function lesSeq(k) {
   const [ci, ti] = k.split('|').map(Number), c = classes[ci], [n, col] = LTGT[ti];
@@ -974,6 +1001,8 @@ function bind() {
   $('notes-more').addEventListener('click', () => { notesShown += 50; render(); });
   // أكثر عن الدروس
   $('t-lmx').addEventListener('click', e => { const b = e.target.closest('[data-lc]'); if (b) lesSeq(b.dataset.lc); });
+  for (const id of ['lcards', 'lweeks']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-lb]'); if (!b || b.disabled) return; const [ti, a, z] = b.dataset.lb.split('|').map(Number); lesBucket(ti, a, z); });
+  $('lunit').addEventListener('click', e => { const b = e.target.closest('[data-lu]'); if (!b) return; LES.unit = b.dataset.lu; LS.set('lesUnit', LES.unit); render(); });
   $('lsubj').addEventListener('click', e => { const b = e.target.closest('[data-ls]'); if (!b) return; const i = +b.dataset.ls, k = LES.on.indexOf(i); if (k > -1) { if (LES.on.length > 1) LES.on.splice(k, 1); } else LES.on.push(i); LES.on.sort(); LS.set('lesSubj', LES.on); render(); });
   $('lbadges').addEventListener('click', e => { const b = e.target.closest('[data-la]'); if (!b) return; LES.al = LES.al === b.dataset.la ? null : b.dataset.la; render(); });
   $('llog-tg').addEventListener('click', () => { LES.log = !LES.log; render(); });

@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Changa:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="dash.css?v=15">
+  <link rel="stylesheet" href="dash.css?v=16">
   <script>
     /* تطبيق الوضع المحفوظ قبل الرسم لتجنب الوميض */
     (function () { try { var t = JSON.parse(localStorage.getItem('nsd.theme')); if (t) document.documentElement.dataset.theme = t; } catch (e) {} })();
@@ -282,7 +282,7 @@
       <div class="tbl-wrap"><table class="lmx2" id="t-lmx"></table></div>
     </section>
     <section class="card">
-      <div class="lh"><h2>الدروس كل أسبوع</h2><details class="qh"><summary aria-label="شرح">؟</summary><p>عدد الدروس في كل أسبوع دراسة، ملوّنة حسب المادة. أسابيع العطل لا تظهر.</p></details></div>
+      <div class="lh"><h2 id="lweeks-t">الدروس كل أسبوع</h2><div class="lunit" id="lunit" role="group" aria-label="الوحدة"></div><details class="qh"><summary aria-label="شرح">؟</summary><p>عدد الدروس في كل أسبوع دراسة أو كل شهر، ملوّنة حسب المادة. اضغط على عمود لرؤية دروسه. أسابيع العطل لا تظهر.</p></details></div>
       <div class="lweeks" id="lweeks"></div>
     </section>
     <section class="card">
@@ -318,6 +318,6 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/crossfilter2/1.5.4/crossfilter.min.js"></script>
   <script src="config.js?v=1"></script>
-  <script src="dash.js?v=16"></script>
+  <script src="dash.js?v=17"></script>
 </body>
 </html>

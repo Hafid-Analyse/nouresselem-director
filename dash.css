@@ -593,3 +593,19 @@ button.sc { cursor: pointer; }
   .llr { grid-template-columns: 1fr auto; } .llr .lt { grid-column: 1 / -1; } .llr .lcl { grid-column: 1 / -1; }
   .lwbars { gap: 5px; height: 160px; } .lwb span { font-size: .62rem; }
 }
+/* الإصدار 16: أسبوع/شهر + الضغط على الأعمدة */
+.lunit { display: flex; gap: 4px; background: var(--surface-2); border-radius: 10px; padding: 3px; margin-inline-start: auto; order: 3; }
+.lunit button { border: 0; background: none; color: var(--muted); font-family: var(--f-ui); font-weight: 600; font-size: .8rem; border-radius: 8px; padding: 4px 12px; cursor: pointer; }
+.lunit button[aria-pressed="true"] { background: var(--surface); color: var(--p); box-shadow: 0 2px 6px -3px rgba(0,0,0,.3); }
+.lh .qh { order: 2; }
+.lspark button { flex: 1; border: 0; padding: 0; background: var(--c); border-radius: 4px 4px 2px 2px; min-width: 8px; cursor: pointer; transition: filter .15s, transform .15s; transform-origin: bottom; }
+.lspark button:hover:not(:disabled) { filter: brightness(1.15); transform: scaleY(1.06); }
+.lspark button:disabled { cursor: default; }
+button.lwb { border: 0; background: none; padding: 0; cursor: pointer; color: inherit; }
+button.lwb:disabled { cursor: default; }
+button.lwb:hover:not(:disabled) .lwstack { filter: brightness(1.12); }
+.lwb span em { display: block; font-style: normal; font-size: .62rem; color: var(--warn); }
+.lbk .llr { grid-template-columns: 80px 1fr; } .lbk .llr .lcl { grid-column: 2; }
+.lbk .lwk { margin-top: 8px; }
+.lcard::after { pointer-events: none; } .lspark { position: relative; z-index: 1; }
+.lbk .llr.one { grid-template-columns: 1fr; } .lbk .llr.one .lcl { grid-column: 1; }
