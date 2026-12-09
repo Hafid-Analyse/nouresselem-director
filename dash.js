@@ -76,6 +76,7 @@ function applyRole() {
   for (const box of ['tabs', 'dtabs']) for (const b of $(box).children) b.hidden = !canSee(b.dataset.t);
   $('who').textContent = [USER.name, USER.title].filter(Boolean).join(' · ');
   $('notabs').hidden = (USER.tabs || []).length > 0;
+  const sb = $('sopen'); if (sb) sb.hidden = !canStu();
 }
 
 /* ───────── المعجم والثوابت ───────── */
@@ -103,7 +104,7 @@ const ini2 = () => ({ n: 0, st: 0, to: 0, ia: 0 });
 const score = p => p.n ? 100 * (W[0] * p.ia / p.n + W[1] * p.to / p.n + W[2] * Math.min(1, p.st / p.n / 2.5)) / (W[0] + W[1] + W[2] || 1) : null;
 
 function load(raw) {
-  RAW = raw;
+  RAW = raw; SIDX = null;
   TODAY = raw.today;
   const days = raw.att.d.concat(raw.logs.map(l => l[0]));
   const first = raw.season != null ? raw.season : (days.length ? Math.min(...days) : TODAY - 6);
@@ -915,6 +916,7 @@ function start(raw) {
   const prevUnit = loaded ? F.unit : null;
   load(raw);
   qReapply();
+  if (STP.id != null && !$('stm').hidden) setTimeout(() => (students[STP.id] ? stuPaint() : stuClose()), 0);
   TKN = raw.lists.tk || [];
   // عند الفتح: الشهر الجاري. بعد التحديث: نفس الفترة
   if (!prevUnit) setPeriod('month', NDAYS - 1);
@@ -981,6 +983,184 @@ function applyTheme(t) {
   if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
 }
 
+/* ───────── البحث عن تلميذ + بطاقته ───────── */
+// تطبيع عربي: الحركات والتطويل تُهمل · أ إ آ ٱ = ا · ة = ه · ى ئ = ي · ؤ = و
+const NMAP = { 'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا', 'ة': 'ه', 'ى': 'ي', 'ئ': 'ي', 'ؤ': 'و' };
+function normMap(s) {
+  let n = ''; const map = [];
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (/[ً-ٰٟـ]/.test(ch)) continue;
+    const c = (NMAP[ch] || ch).toLowerCase();
+    if (/\s/.test(c)) { if (n && n[n.length - 1] !== ' ') { n += ' '; map.push(i); } continue; }
+    n += c; map.push(i);
+  }
+  return { n, map };
+}
+const norm = s => normMap(String(s || '')).n.trim();
+let SIDX = null;
+function searchIdx() {
+  if (!SIDX) SIDX = students.map(s => Object.assign({ id: s.id }, normMap(s.name)));
+  return SIDX;
+}
+function searchStu(q) {
+  const toks = norm(q).split(' ').filter(Boolean);
+  if (!toks.length) return [];
+  const out = [];
+  for (const x of searchIdx()) {
+    let ok = true, score = 0; const hits = [];
+    for (const t of toks) {
+      const i = x.n.indexOf(t); if (i < 0) { ok = false; break; }
+      hits.push([i, i + t.length]);
+      score += i === 0 ? 0 : x.n[i - 1] === ' ' ? 1 : 3;
+    }
+    if (ok) out.push({ id: x.id, score, hits, x });
+  }
+  return out.sort((a, b) => a.score - b.score || students[a.id].name.localeCompare(students[b.id].name, 'ar')).slice(0, 40);
+}
+function hiName(r) {
+  const s = students[r.id].name, mark = new Array(s.length).fill(false);
+  r.hits.forEach(([a, b]) => { const o0 = r.x.map[a], o1 = r.x.map[b - 1]; for (let k = o0; k <= o1; k++) mark[k] = true; });
+  let html = '', open = false;
+  for (let k = 0; k < s.length; k++) { if (mark[k] && !open) { html += '<mark>'; open = true; } if (!mark[k] && open) { html += '</mark>'; open = false; } html += esc(s[k]); }
+  return html + (open ? '</mark>' : '');
+}
+const canStu = () => canSee('att') || canSee('rec');
+let srSel = 0, srRes = [];
+function srOpen() {
+  if (!loaded || !canStu()) return;
+  $('srm').hidden = false; $('sq').value = ''; srPaint(); setTimeout(() => $('sq').focus(), 30);
+}
+function srClose() { $('srm').hidden = true; }
+function srPaint() {
+  const q = $('sq').value;
+  srRes = searchStu(q); srSel = 0;
+  const box = $('sr-list');
+  if (!norm(q)) { box.innerHTML = `<p class="sr-hint">اكتب أي حروف من الاسم أو اللقب، بأي ترتيب.<br><small>${fmt(students.length)} تلميذ</small></p>`; return; }
+  if (!srRes.length) { box.innerHTML = '<p class="sr-hint">لا يوجد تلميذ بهذه الحروف</p>'; return; }
+  box.innerHTML = srRes.map((r, i) => { const s = students[r.id], c = classes[s.c]; return `<button type="button" class="sr-item" data-sid="${r.id}" aria-selected="${i === 0}"><b>${hiName(r)}</b><span>${c ? esc(c.name) : '—'}</span></button>`; }).join('');
+}
+function srMove(d) {
+  const it = [...$('sr-list').querySelectorAll('.sr-item')]; if (!it.length) return;
+  srSel = (srSel + d + it.length) % it.length;
+  it.forEach((b, i) => b.setAttribute('aria-selected', i === srSel)); it[srSel].scrollIntoView({ block: 'nearest' });
+}
+
+// بطاقة التلميذ
+const STP = { id: null, all: false, pick: null };
+const GTONE = ['var(--ok)', 'var(--p)', 'var(--warn)', 'var(--p-3)', 'var(--muted)'];
+function stuStats(rows) {
+  let n = 0, ab = 0, l = 0, r = 0; const g = GR.map(() => 0);
+  rows.forEach(o => { n++; if (o.a === 2) ab++; else { if (o.a === 1) l++; if (o.r) { r++; if (o.g > -1 && o.g < g.length) g[o.g]++; } } });
+  return { n, ab, l, r, pr: n - ab, nr: n - ab - r, g };
+}
+function cmpLine(label, me, cl) {
+  if (me == null || cl == null) return '';
+  const d = Math.round((me - cl) * 100), w = Math.round(me * 100), wc = Math.round(cl * 100);
+  const tag = d >= 5 ? `<em class="up">▲ أعلى بـ ${d}</em>` : d <= -10 ? `<em class="dn">▼ أقل بـ ${-d}</em>` : d < 0 ? `<em class="dn soft">أقل بـ ${-d}</em>` : '<em>مثل قسمه</em>';
+  return `<div class="cmp"><span class="cmp-l">${label}</span><div class="cmp-bars"><div><i style="width:${w}%"></i><b>${w}%</b><small>هو</small></div><div class="cl"><i style="width:${wc}%"></i><b>${wc}%</b><small>القسم</small></div></div>${tag}</div>`;
+}
+function stuCal(sid, d0, d1, byD, cls) {
+  const exOf = new Map(absList.filter(x => x.s === sid).map(x => [x.d, x]));
+  let html = '';
+  let [y, m] = ymd(d0);
+  for (let guard = 0; guard < 14; guard++) {
+    const a = dOf(y, m, 1), b = dOf(y, m + 1, 1) - 1;
+    if (a > d1) break;
+    if (b >= d0) {
+      const off = (wdOf(START + a) - 6 + 7) % 7;
+      let cells = ['سبت', 'أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'].map(w => `<span class="wd">${w}</span>`).join('') + '<span></span>'.repeat(off);
+      for (let d = a; d <= b; d++) {
+        const o = byD.get(d), inR = d >= d0 && d <= d1 && d <= NDAYS - 1, hol = isHolD(d), st = cls && studies(cls, wdOf(START + d));
+        let k = '';
+        if (o) k = !canSee('att') ? (o.a === 2 ? 'c-none' : 'c-pres') : o.a === 2 ? (exOf.get(d) && exOf.get(d).st === 'ok' ? 'c-exc' : 'c-abs') : o.a === 1 ? 'c-late' : 'c-pres';
+        else if (hol && st) k = 'c-hol'; else if (st && inR) k = 'c-none';
+        const dot = o && o.a !== 2 && canSee('rec') ? (o.r ? '<i class="dot y"></i>' : '<i class="dot n"></i>') : '';
+        const day = ymd(d)[2];
+        cells += o || (hol && st) ? `<button type="button" class="sc ${k}${inR ? '' : ' out'}" data-sd="${d}">${day}${dot}</button>` : `<span class="sc ${k}${inR ? '' : ' out'}">${day}</span>`;
+      }
+      html += `<div class="smonth"><b>${MONTHS[m]} ${y}</b><div class="sgrid">${cells}</div></div>`;
+    }
+    m++; if (m > 11) { m = 0; y++; }
+  }
+  return html;
+}
+function stuDay(sid, d, o) {
+  const ex = absList.find(x => x.s === sid && x.d === d), h = HOLI.find(x => d >= x[0] && d <= x[1]);
+  if (!o) return h ? `<b>${dShort(d)}</b> · عطلة: ${esc(h[2] || '')}` : `<b>${dShort(d)}</b>`;
+  let t = `<b>${dShort(d)}</b> · ${!canSee('att') ? (o.a === 2 ? 'لم يحضر' : 'حضر') : o.a === 2 ? 'غائب' : o.a === 1 ? 'متأخر' : 'حاضر'}`;
+  if (o.a !== 2 && canSee('rec')) t += ' · ' + (o.r ? 'استظهر' + (o.g > -1 && GR[o.g] ? ` (${esc(GR[o.g])})` : '') : 'لم يستظهر');
+  if (ex && canSee('att')) t += ` · ${ex.why ? esc(ex.why) + ' · ' : ''}<span class="st ${AST[ex.st].c}">${AST[ex.st].t}</span>`;
+  return t;
+}
+function stuOpen(sid, keepPeriod) {
+  STP.id = sid; if (!keepPeriod) { STP.all = false; STP.pick = null; }
+  srClose(); stuPaint(); $('stm').hidden = false; $('stm').scrollTop = 0;
+}
+function stuClose() { $('stm').hidden = true; STP.id = null; }
+function stuPaint() {
+  const sid = STP.id, s = students[sid]; if (!s) return;
+  const cls = classes[s.c], d0 = STP.all ? FIRST : F.d0, d1 = STP.all ? NDAYS - 1 : Math.min(F.d1, NDAYS - 1);
+  const mine = att.filter(o => o.s === sid && o.d >= d0 && o.d <= d1).sort((a, b) => a.d - b.d);
+  const clsRows = att.filter(o => o.c === s.c && o.d >= d0 && o.d <= d1);
+  const me = stuStats(mine), cl = stuStats(clsRows);
+  const main = teachers.filter(t => t.main && cls && t.cls.indexOf(cls.id) > -1 && t.role === 'معلم قسم').map(t => t.name);
+  const perLabel = STP.all ? 'كل الموسم' : periodLabel();
+  // التنبيهات
+  const planned = cls ? (() => { const sv = [F.d0, F.d1]; F.d0 = d0; F.d1 = d1; const n = plannedDays([cls]); [F.d0, F.d1] = sv; return n; })() : 0;
+  const flags = [];
+  if (canSee('att') && planned > 0 && me.ab > planned / 3) flags.push('غاب أكثر من ثلث الحصص المقررة');
+  if (canSee('rec') && me.pr > 0 && me.nr >= me.pr / 2) flags.push('لم يستظهر في نصف حصص حضوره أو أكثر');
+  const kp = [];
+  if (canSee('att')) kp.push(`<div class="skpi"><span>نسبة الحضور</span><b>${pctTxt(rate(me.pr, me.n))}</b><small>حضر ${fmt(me.pr)} من ${fmt(me.n)} · غاب ${fmt(me.ab)} · تأخر ${fmt(me.l)}</small></div>`);
+  if (canSee('rec')) kp.push(`<div class="skpi"><span>نسبة الاستظهار</span><b>${pctTxt(rate(me.r, me.pr))}</b><small>استظهر ${fmt(me.r)} من ${fmt(me.pr)} حضوراً · لم يستظهر ${fmt(me.nr)}</small></div>`);
+  const grades = canSee('rec') && GR.length ? `<div class="sgr">${GR.map((g, i) => `<div style="--tone:${GTONE[i] || 'var(--p)'}"><b>${fmt(me.g[i])}</b><span>${esc(g)}</span></div>`).join('')}</div>` : '';
+  const cmp = (canSee('att') ? cmpLine('الحضور', rate(me.pr, me.n), rate(cl.pr, cl.n)) : '') + (canSee('rec') ? cmpLine('الاستظهار', rate(me.r, me.pr), rate(cl.r, cl.pr)) : '');
+  const byD = new Map(mine.map(o => [o.d, o]));
+  const absRows = canSee('att') ? absList.filter(x => x.s === sid && x.d >= d0 && x.d <= d1).sort((a, b) => b.d - a.d) : [];
+  const recRows = canSee('rec') ? mine.filter(o => o.a !== 2).sort((a, b) => b.d - a.d) : [];
+  $('st-card').innerHTML = `
+    <div class="st-h">
+      <div><b>${esc(s.name)}</b><small>${cls ? esc(cls.name) + (LV[cls.lv] ? ' · ' + esc(LV[cls.lv]) : '') : ''}${main.length ? ' · المعلم: ' + esc(main.join('، ')) : ''}</small></div>
+      <button class="xbtn" type="button" data-st="close" aria-label="إغلاق">×</button>
+    </div>
+    <div class="st-per"><button type="button" data-st="per" aria-pressed="${!STP.all}">${esc(periodLabel())}</button><button type="button" data-st="all" aria-pressed="${STP.all}">كل الموسم</button></div>
+    ${!mine.length ? `<p class="sr-hint">لا توجد تسجيلات لهذا التلميذ في ${esc(perLabel)}</p>` : `
+    <div class="skpis">${kp.join('')}</div>
+    ${flags.length ? `<div class="sflag">⚠ يحتاج متابعة: ${flags.join(' · ')}</div>` : ''}
+    ${grades}
+    ${cmp ? `<section class="ssec"><h4>مقارنة بقسمه</h4>${cmp}<p class="snote">نسبته مقابل متوسط تلاميذ قسمه في نفس الفترة</p></section>` : ''}
+    <section class="ssec"><h4>رزنامة الحصص</h4>
+      <div class="slegend">${canSee('att') ? '<span><i class="c-pres"></i>حاضر</span><span><i class="c-late"></i>متأخر</span><span><i class="c-abs"></i>غائب</span><span><i class="c-exc"></i>غياب بعذر مقبول</span>' : '<span><i class="c-pres"></i>حضر</span>'}<span><i class="c-hol"></i>عطلة</span>${canSee('rec') ? '<span><i class="dot y"></i>استظهر</span><span><i class="dot n"></i>لم يستظهر</span>' : ''}</div>
+      ${stuCal(sid, d0, d1, byD, cls)}
+      <p class="sday" id="sday">${STP.pick != null ? stuDay(sid, STP.pick, byD.get(STP.pick)) : 'اضغط على يوم لرؤية تفاصيله'}</p>
+    </section>
+    ${canSee('att') ? `<section class="ssec"><h4>الغيابات <small>${fmt(absRows.length)}</small></h4>${absRows.length ? `<div class="slist">${absRows.map(x => `<div><b>${dShort(x.d)}</b><span>${x.why ? esc(x.why) : '<span class="muted-t">بلا سبب مسجّل</span>'}</span><span class="st ${AST[x.st].c}">${AST[x.st].t}</span></div>`).join('')}</div>` : '<p class="snote">لا غياب في هذه الفترة ✓</p>'}</section>` : ''}
+    ${canSee('rec') ? `<section class="ssec"><h4>سجل الاستظهار <small>${fmt(recRows.length)} حصة</small></h4>${recRows.length ? `<div class="slist">${recRows.map(o => `<div><b>${dShort(o.d)}</b><span></span>${o.r ? `<span class="st ok">${o.g > -1 && GR[o.g] ? esc(GR[o.g]) : 'استظهر'}</span>` : '<span class="st rej">لم يستظهر</span>'}</div>`).join('')}</div>` : '<p class="snote">لا حصص حضور في هذه الفترة</p>'}</section>` : ''}`}`;
+}
+function initStu() {
+  $('sopen').addEventListener('click', srOpen);
+  $('sq').addEventListener('input', srPaint);
+  $('sq').addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); srMove(1); } else if (e.key === 'ArrowUp') { e.preventDefault(); srMove(-1); }
+    else if (e.key === 'Enter') { const r = srRes[srSel]; if (r) stuOpen(r.id); }
+  });
+  $('sr-list').addEventListener('click', e => { const b = e.target.closest('[data-sid]'); if (b) stuOpen(+b.dataset.sid); });
+  $('sr-close').addEventListener('click', srClose);
+  $('srm').addEventListener('click', e => { if (e.target === $('srm')) srClose(); });
+  $('stm').addEventListener('click', e => {
+    if (e.target === $('stm')) return stuClose();
+    const b = e.target.closest('[data-st],[data-sd]'); if (!b) return;
+    if (b.dataset.sd != null) { STP.pick = +b.dataset.sd; const o = att.find(x => x.s === STP.id && x.d === STP.pick); $('sday').innerHTML = stuDay(STP.id, STP.pick, o); $('stm').querySelectorAll('.sc.sel').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); return; }
+    const a = b.dataset.st;
+    if (a === 'close') stuClose(); else if (a === 'all') { STP.all = true; STP.pick = null; stuPaint(); } else if (a === 'per') { STP.all = false; STP.pick = null; stuPaint(); }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { if (!$('stm').hidden) { e.stopImmediatePropagation(); stuClose(); } else if (!$('srm').hidden) { e.stopImmediatePropagation(); srClose(); } }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && loaded) { e.preventDefault(); srOpen(); }
+  }, true);
+}
+
 async function boot() {
   applyTheme(LS.get('theme'));
   $('refresh').addEventListener('click', refresh);
@@ -1011,6 +1191,7 @@ async function boot() {
   });
   $('logout').addEventListener('click', () => { if (confirm((Q.length ? `تنبيه: يوجد ${fmt(Q.length)} عذر لم يصل إلى الشيت بعد وسيضيع.\n` : '') + 'الخروج من اللوحة؟ ستُحذف البيانات المحفوظة في هذا الجهاز.')) logout(); });
 
+  initStu();
   const code = LS.get('code');
   if (!code) { show('gate'); return; }
   USER = LS.get('user') || USER;
