@@ -1047,7 +1047,10 @@ function srMove(d) {
 }
 
 // بطاقة التلميذ
-const STP = { id: null, all: false, pick: null };
+const STP = { id: null, months: null, pick: null };   // months: الأشهر المختارة (مفتاح = سنة×12+شهر)
+const mKey = d => { const [y, m] = ymd(d); return y * 12 + m; };
+const mStart = k => dOf(Math.floor(k / 12), k % 12, 1), mEnd = k => dOf(Math.floor(k / 12), k % 12 + 1, 1) - 1;
+function seasonMonths() { const out = []; for (let k = mKey(FIRST), e = mKey(NDAYS - 1); k <= e; k++) out.push(k); return out; }
 const GTONE = ['var(--ok)', 'var(--p)', 'var(--warn)', 'var(--p-3)', 'var(--muted)'];
 function stuStats(rows) {
   let n = 0, ab = 0, l = 0, r = 0; const g = GR.map(() => 0);
@@ -1060,79 +1063,84 @@ function cmpLine(label, me, cl) {
   const tag = d >= 5 ? `<em class="up">▲ أعلى بـ ${d}</em>` : d <= -10 ? `<em class="dn">▼ أقل بـ ${-d}</em>` : d < 0 ? `<em class="dn soft">أقل بـ ${-d}</em>` : '<em>مثل قسمه</em>';
   return `<div class="cmp"><span class="cmp-l">${label}</span><div class="cmp-bars"><div><i style="width:${w}%"></i><b>${w}%</b><small>هو</small></div><div class="cl"><i style="width:${wc}%"></i><b>${wc}%</b><small>القسم</small></div></div>${tag}</div>`;
 }
-function stuCal(sid, d0, d1, byD, cls) {
+function stuCal(sid, byD, cls) {
   const exOf = new Map(absList.filter(x => x.s === sid).map(x => [x.d, x]));
+  const missD = new Set(logs.filter(x => cls && x.c === cls.id && !x.ok).map(x => x.d));
   let html = '';
-  let [y, m] = ymd(d0);
-  for (let guard = 0; guard < 14; guard++) {
-    const a = dOf(y, m, 1), b = dOf(y, m + 1, 1) - 1;
-    if (a > d1) break;
-    if (b >= d0) {
-      const off = (wdOf(START + a) - 6 + 7) % 7;
-      let cells = ['سبت', 'أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'].map(w => `<span class="wd">${w}</span>`).join('') + '<span></span>'.repeat(off);
-      for (let d = a; d <= b; d++) {
-        const o = byD.get(d), inR = d >= d0 && d <= d1 && d <= NDAYS - 1, hol = isHolD(d), st = cls && studies(cls, wdOf(START + d));
-        let k = '';
-        if (o) k = !canSee('att') ? (o.a === 2 ? 'c-none' : 'c-pres') : o.a === 2 ? (exOf.get(d) && exOf.get(d).st === 'ok' ? 'c-exc' : 'c-abs') : o.a === 1 ? 'c-late' : 'c-pres';
-        else if (hol && st) k = 'c-hol'; else if (st && inR) k = 'c-none';
-        const dot = o && o.a !== 2 && canSee('rec') ? (o.r ? '<i class="dot y"></i>' : '<i class="dot n"></i>') : '';
-        const day = ymd(d)[2];
-        cells += o || (hol && st) ? `<button type="button" class="sc ${k}${inR ? '' : ' out'}" data-sd="${d}">${day}${dot}</button>` : `<span class="sc ${k}${inR ? '' : ' out'}">${day}</span>`;
-      }
-      html += `<div class="smonth"><b>${MONTHS[m]} ${y}</b><div class="sgrid">${cells}</div></div>`;
+  [...STP.months].sort((a, b) => a - b).forEach(k => {
+    const a = mStart(k), b = mEnd(k), off = (wdOf(START + a) - 6 + 7) % 7;
+    let cells = ['سبت', 'أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'].map(w => `<span class="wd">${w}</span>`).join('') + '<span></span>'.repeat(off);
+    for (let d = a; d <= b; d++) {
+      const o = byD.get(d), inR = d >= FIRST && d <= NDAYS - 1, hol = isHolD(d), st = cls && studies(cls, wdOf(START + d));
+      let k2 = '';
+      if (o) k2 = !canSee('att') ? (o.a === 2 ? 'c-none' : 'c-pres') : o.a === 2 ? (exOf.get(d) && exOf.get(d).st === 'ok' ? 'c-exc' : 'c-abs') : o.a === 1 ? 'c-late' : 'c-pres';
+      else if (hol && st) k2 = 'c-hol';
+      else if (missD.has(d)) k2 = 'c-miss';
+      else if (st && inR) k2 = 'c-none';
+      const dot = o && o.a !== 2 && o.r && canSee('rec') ? '<i class="dot"></i>' : '';
+      const day = ymd(d)[2], click = o || (hol && st) || k2 === 'c-miss';
+      cells += click ? `<button type="button" class="sc ${k2}${inR ? '' : ' out'}${STP.pick === d ? ' sel' : ''}" data-sd="${d}">${day}${dot}</button>` : `<span class="sc ${k2}${inR ? '' : ' out'}">${day}</span>`;
     }
-    m++; if (m > 11) { m = 0; y++; }
-  }
+    html += `<div class="smonth"><b>${MONTHS[k % 12]} ${Math.floor(k / 12)}</b><div class="sgrid">${cells}</div></div>`;
+  });
   return html;
 }
 function stuDay(sid, d, o) {
   const ex = absList.find(x => x.s === sid && x.d === d), h = HOLI.find(x => d >= x[0] && d <= x[1]);
-  if (!o) return h ? `<b>${dShort(d)}</b> · عطلة: ${esc(h[2] || '')}` : `<b>${dShort(d)}</b>`;
+  if (!o) {
+    if (h) return `<b>${dShort(d)}</b> · عطلة: ${esc(h[2] || '')}`;
+    const s = students[sid], miss = logs.some(x => s && x.c === s.c && x.d === d && !x.ok);
+    return `<b>${dShort(d)}</b>${miss ? ' · <span class="st rej">لم يُرسل المعلم تقرير هذه الحصة</span>' : ''}`;
+  }
   let t = `<b>${dShort(d)}</b> · ${!canSee('att') ? (o.a === 2 ? 'لم يحضر' : 'حضر') : o.a === 2 ? 'غائب' : o.a === 1 ? 'متأخر' : 'حاضر'}`;
   if (o.a !== 2 && canSee('rec')) t += ' · ' + (o.r ? 'استظهر' + (o.g > -1 && GR[o.g] ? ` (${esc(GR[o.g])})` : '') : 'لم يستظهر');
   if (ex && canSee('att')) t += ` · ${ex.why ? esc(ex.why) + ' · ' : ''}<span class="st ${AST[ex.st].c}">${AST[ex.st].t}</span>`;
   return t;
 }
 function stuOpen(sid, keepPeriod) {
-  STP.id = sid; if (!keepPeriod) { STP.all = false; STP.pick = null; }
+  STP.id = sid; if (!keepPeriod || !STP.months) { STP.months = new Set([mKey(Math.min(F.d1, NDAYS - 1))]); STP.pick = null; }
   srClose(); stuPaint(); $('stm').hidden = false; $('stm').scrollTop = 0;
 }
 function stuClose() { $('stm').hidden = true; STP.id = null; }
 function stuPaint() {
   const sid = STP.id, s = students[sid]; if (!s) return;
-  const cls = classes[s.c], d0 = STP.all ? FIRST : F.d0, d1 = STP.all ? NDAYS - 1 : Math.min(F.d1, NDAYS - 1);
-  const mine = att.filter(o => o.s === sid && o.d >= d0 && o.d <= d1).sort((a, b) => a.d - b.d);
-  const clsRows = att.filter(o => o.c === s.c && o.d >= d0 && o.d <= d1);
+  const cls = classes[s.c], allM = seasonMonths(), MS = STP.months;
+  const mk = new Map(); const inSel = d => { let k = mk.get(d); if (k == null) { k = mKey(d); mk.set(d, k); } return MS.has(k); };
+  const mine = att.filter(o => o.s === sid && inSel(o.d)).sort((a, b) => a.d - b.d);
+  const clsRows = att.filter(o => o.c === s.c && inSel(o.d));
   const me = stuStats(mine), cl = stuStats(clsRows);
   const main = teachers.filter(t => t.main && cls && t.cls.indexOf(cls.id) > -1 && t.role === 'معلم قسم').map(t => t.name);
-  const perLabel = STP.all ? 'كل الموسم' : periodLabel();
+  const isAll = allM.every(k => MS.has(k));
+  const perLabel = isAll ? 'كل الأشهر' : [...MS].sort((a, b) => a - b).map(k => MONTHS[k % 12]).join(' و');
   // التنبيهات
-  const planned = cls ? (() => { const sv = [F.d0, F.d1]; F.d0 = d0; F.d1 = d1; const n = plannedDays([cls]); [F.d0, F.d1] = sv; return n; })() : 0;
+  const planned = cls ? (() => { const sv = [F.d0, F.d1]; let n = 0; MS.forEach(k => { F.d0 = mStart(k); F.d1 = mEnd(k); n += plannedDays([cls]); }); [F.d0, F.d1] = sv; return n; })() : 0;
   const flags = [];
   if (canSee('att') && planned > 0 && me.ab > planned / 3) flags.push('غاب أكثر من ثلث الحصص المقررة');
   if (canSee('rec') && me.pr > 0 && me.nr >= me.pr / 2) flags.push('لم يستظهر في نصف حصص حضوره أو أكثر');
   const kp = [];
-  if (canSee('att')) kp.push(`<div class="skpi"><span>نسبة الحضور</span><b>${pctTxt(rate(me.pr, me.n))}</b><small>حضر ${fmt(me.pr)} من ${fmt(me.n)} · غاب ${fmt(me.ab)} · تأخر ${fmt(me.l)}</small></div>`);
+  if (canSee('att')) kp.push(`<div class="skpi"><span>نسبة الحضور</span><b>${pctTxt(rate(me.pr, me.n))}</b><small>حضر ${fmt(me.pr)} من ${fmt(me.n)} حصة · تأخر ${fmt(me.l)}</small></div>`,
+    `<div class="skpi bad"><span>نسبة الغياب</span><b>${pctTxt(rate(me.ab, me.n))}</b><small>غاب ${fmt(me.ab)} من ${fmt(me.n)} حصة${planned ? ` · المقررة ${fmt(planned)}` : ''}</small></div>`);
   if (canSee('rec')) kp.push(`<div class="skpi"><span>نسبة الاستظهار</span><b>${pctTxt(rate(me.r, me.pr))}</b><small>استظهر ${fmt(me.r)} من ${fmt(me.pr)} حضوراً · لم يستظهر ${fmt(me.nr)}</small></div>`);
   const grades = canSee('rec') && GR.length ? `<div class="sgr">${GR.map((g, i) => `<div style="--tone:${GTONE[i] || 'var(--p)'}"><b>${fmt(me.g[i])}</b><span>${esc(g)}</span></div>`).join('')}</div>` : '';
   const cmp = (canSee('att') ? cmpLine('الحضور', rate(me.pr, me.n), rate(cl.pr, cl.n)) : '') + (canSee('rec') ? cmpLine('الاستظهار', rate(me.r, me.pr), rate(cl.r, cl.pr)) : '');
   const byD = new Map(mine.map(o => [o.d, o]));
-  const absRows = canSee('att') ? absList.filter(x => x.s === sid && x.d >= d0 && x.d <= d1).sort((a, b) => b.d - a.d) : [];
+  const absRows = canSee('att') ? absList.filter(x => x.s === sid && inSel(x.d)).sort((a, b) => b.d - a.d) : [];
   const recRows = canSee('rec') ? mine.filter(o => o.a !== 2).sort((a, b) => b.d - a.d) : [];
   $('st-card').innerHTML = `
     <div class="st-h">
       <div><b>${esc(s.name)}</b><small>${cls ? esc(cls.name) + (LV[cls.lv] ? ' · ' + esc(LV[cls.lv]) : '') : ''}${main.length ? ' · المعلم: ' + esc(main.join('، ')) : ''}</small></div>
       <button class="xbtn" type="button" data-st="close" aria-label="إغلاق">×</button>
     </div>
-    <div class="st-per"><button type="button" data-st="per" aria-pressed="${!STP.all}">${esc(periodLabel())}</button><button type="button" data-st="all" aria-pressed="${STP.all}">كل الموسم</button></div>
+    <div class="st-months"><button type="button" data-st="allm" aria-pressed="${isAll}">كل الأشهر</button>${allM.map(k => `<button type="button" data-mk="${k}" aria-pressed="${MS.has(k) && !isAll}">${MONTHS[k % 12]}</button>`).join('')}</div>
+    <p class="snote">اضغط على شهر لاختياره، واضغط على أشهر أخرى لجمعها معه</p>
     ${!mine.length ? `<p class="sr-hint">لا توجد تسجيلات لهذا التلميذ في ${esc(perLabel)}</p>` : `
     <div class="skpis">${kp.join('')}</div>
     ${flags.length ? `<div class="sflag">⚠ يحتاج متابعة: ${flags.join(' · ')}</div>` : ''}
     ${grades}
     ${cmp ? `<section class="ssec"><h4>مقارنة بقسمه</h4>${cmp}<p class="snote">نسبته مقابل متوسط تلاميذ قسمه في نفس الفترة</p></section>` : ''}
     <section class="ssec"><h4>رزنامة الحصص</h4>
-      <div class="slegend">${canSee('att') ? '<span><i class="c-pres"></i>حاضر</span><span><i class="c-late"></i>متأخر</span><span><i class="c-abs"></i>غائب</span><span><i class="c-exc"></i>غياب بعذر مقبول</span>' : '<span><i class="c-pres"></i>حضر</span>'}<span><i class="c-hol"></i>عطلة</span>${canSee('rec') ? '<span><i class="dot y"></i>استظهر</span><span><i class="dot n"></i>لم يستظهر</span>' : ''}</div>
-      ${stuCal(sid, d0, d1, byD, cls)}
+      <div class="slegend">${canSee('att') ? '<span><i class="c-pres"></i>حاضر</span><span><i class="c-late"></i>متأخر</span><span><i class="c-abs"></i>غائب</span><span><i class="c-exc"></i>غياب بعذر مقبول</span>' : '<span><i class="c-pres"></i>حضر</span>'}<span><i class="c-hol"></i>عطلة</span><span><i class="c-miss"></i>لم يُرسل التقرير</span>${canSee('rec') ? '<span><i class="dot"></i>استظهر</span>' : ''}</div>
+      ${stuCal(sid, byD, cls)}
       <p class="sday" id="sday">${STP.pick != null ? stuDay(sid, STP.pick, byD.get(STP.pick)) : 'اضغط على يوم لرؤية تفاصيله'}</p>
     </section>
     ${canSee('att') ? `<section class="ssec"><h4>الغيابات <small>${fmt(absRows.length)}</small></h4>${absRows.length ? `<div class="slist">${absRows.map(x => `<div><b>${dShort(x.d)}</b><span>${x.why ? esc(x.why) : '<span class="muted-t">بلا سبب مسجّل</span>'}</span><span class="st ${AST[x.st].c}">${AST[x.st].t}</span></div>`).join('')}</div>` : '<p class="snote">لا غياب في هذه الفترة ✓</p>'}</section>` : ''}
@@ -1150,10 +1158,17 @@ function initStu() {
   $('srm').addEventListener('click', e => { if (e.target === $('srm')) srClose(); });
   $('stm').addEventListener('click', e => {
     if (e.target === $('stm')) return stuClose();
-    const b = e.target.closest('[data-st],[data-sd]'); if (!b) return;
+    const b = e.target.closest('[data-st],[data-sd],[data-mk]'); if (!b) return;
+    if (b.dataset.mk != null) {
+      const k = +b.dataset.mk, all = seasonMonths(), isAll = all.every(x => STP.months.has(x));
+      if (isAll) STP.months = new Set([k]);
+      else if (STP.months.has(k)) { if (STP.months.size > 1) STP.months.delete(k); }
+      else STP.months.add(k);
+      STP.pick = null; return stuPaint();
+    }
     if (b.dataset.sd != null) { STP.pick = +b.dataset.sd; const o = att.find(x => x.s === STP.id && x.d === STP.pick); $('sday').innerHTML = stuDay(STP.id, STP.pick, o); $('stm').querySelectorAll('.sc.sel').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); return; }
     const a = b.dataset.st;
-    if (a === 'close') stuClose(); else if (a === 'all') { STP.all = true; STP.pick = null; stuPaint(); } else if (a === 'per') { STP.all = false; STP.pick = null; stuPaint(); }
+    if (a === 'close') stuClose(); else if (a === 'allm') { STP.months = new Set(seasonMonths()); STP.pick = null; stuPaint(); }
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { if (!$('stm').hidden) { e.stopImmediatePropagation(); stuClose(); } else if (!$('srm').hidden) { e.stopImmediatePropagation(); srClose(); } }
