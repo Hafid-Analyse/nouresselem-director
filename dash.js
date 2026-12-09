@@ -775,6 +775,8 @@ function studyWeeks(list, d0, d1) {
   }
   return w.size;
 }
+// منهاج المستوى يصل أرقاماً (مواضع في قائمة المواد) ← أسماء
+const CURN = lv => CUR(lv).map(x => typeof x === 'number' ? sjName(x) : String(x));
 function renderLes(ok) {
   const L = cf2.allFiltered().slice();
   const cl = selClasses(ok);
@@ -785,13 +787,13 @@ function renderLes(ok) {
   const wk = studyWeeks(cl, F.d0, e);
   // ── ب. المصفوفة: الأعمدة = مواد منهاج مستويات الأقسام المختارة + مواد دُرِّست خارجه
   const cols = [];
-  cl.forEach(c => CUR(c.lv).forEach(s => { if (cols.indexOf(s) < 0) cols.push(s); }));
+  cl.forEach(c => CURN(c.lv).forEach(s => { if (cols.indexOf(s) < 0) cols.push(s); }));
   L.forEach(x => { const s = sjName(x.sj); if (cols.indexOf(s) < 0) cols.push(s); });
   const cell = new Map();
   L.forEach(x => { const k = x.c + '|' + sjName(x.sj); const o = cell.get(k) || { n: 0, last: -1 }; o.n++; if (x.d > o.last) o.last = x.d; cell.set(k, o); });
   let gaps = 0, max = 1;
   cell.forEach(o => { if (o.n > max) max = o.n; });
-  cl.forEach(c => CUR(c.lv).forEach(s => { if (!cell.has(c.id + '|' + s)) gaps++; }));
+  cl.forEach(c => CURN(c.lv).forEach(s => { if (!cell.has(c.id + '|' + s)) gaps++; }));
   $('kpis-les').innerHTML = kpiHTML([
     { l: 'الدروس المسجّلة', v: fmt(L.length), s: `في ${fmt(cl.length)} قسم` },
     { l: 'عناوين مختلفة', v: fmt(distinct), s: L.length ? `${fmt(L.length - titled.length)} درس بعنوان فارغ أو عام` : '—', bad: L.length - titled.length > 0 },
@@ -800,7 +802,7 @@ function renderLes(ok) {
   ]);
   const mxHead = `<thead><tr><th>القسم</th>${cols.map(s => `<th>${esc(s)}</th>`).join('')}<th>المجموع</th></tr></thead>`;
   const mxBody = cl.length ? cl.map(c => {
-    const cur = CUR(c.lv); let tot = 0;
+    const cur = CURN(c.lv); let tot = 0;
     const tds = cols.map(s => {
       const o = cell.get(c.id + '|' + s), inC = cur.indexOf(s) > -1, k = c.id + '|' + s, sel = LES.cell === k;
       if (!o) return inC ? `<td class="lz${sel ? ' on' : ''}" data-lc="${esc(k)}" title="لم تُدرَّس في الفترة">0</td>` : '<td class="lna">—</td>';
@@ -808,7 +810,7 @@ function renderLes(ok) {
       const a = Math.round(12 + 58 * o.n / max);
       return `<td class="lc${sel ? ' on' : ''}" data-lc="${esc(k)}" style="--a:${a}%"><b>${fmt(o.n)}</b><small>${dTiny(o.last)}</small></td>`;
     }).join('');
-    return `<tr><th class="nm">${esc(c.name)}<small>${esc(LV[c.lv] || '')}</small></th>${tds}<td class="n"><b>${fmt(tot)}</b></td></tr>`;
+    return `<tr><th class="nm">${esc(c.name)}${LV[c.lv] && LV[c.lv] !== c.name ? `<small>${esc(LV[c.lv])}</small>` : ''}</th>${tds}<td class="n"><b>${fmt(tot)}</b></td></tr>`;
   }).join('') : `<tr><td colspan="${cols.length + 2}" class="empty">لا توجد أقسام في هذا الاختيار</td></tr>`;
   $('t-lmx').innerHTML = mxHead + '<tbody>' + mxBody + '</tbody>';
   // ── ج. تسلسل المادة
@@ -839,7 +841,7 @@ function renderLes(ok) {
   const lastAll = new Map();
   lessons.forEach(x => { if (x.d > e) return; const k = x.c + '|' + sjName(x.sj); if (!lastAll.has(k) || x.d > lastAll.get(k)) lastAll.set(k, x.d); });
   const stale = [];
-  cl.forEach(c => CUR(c.lv).forEach(s => { const l = lastAll.get(c.id + '|' + s); if (l == null) stale.push({ c, s, n: null }); else if (e - l > 14) stale.push({ c, s, n: e - l }); }));
+  cl.forEach(c => CURN(c.lv).forEach(s => { const l = lastAll.get(c.id + '|' + s); if (l == null) stale.push({ c, s, n: null }); else if (e - l > 14) stale.push({ c, s, n: e - l }); }));
   stale.sort((a, b) => (b.n == null ? 1e9 : b.n) - (a.n == null ? 1e9 : a.n));
   const vg = new Map(); L.forEach(x => { if (!x.ti || isVague(x.ti)) vg.set(x.t, (vg.get(x.t) || 0) + 1); });
   const vgs = [...vg.entries()].sort((a, b) => b[1] - a[1]);
