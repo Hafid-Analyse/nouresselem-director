@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Changa:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="dash.css?v=14">
+  <link rel="stylesheet" href="dash.css?v=15">
   <script>
     /* تطبيق الوضع المحفوظ قبل الرسم لتجنب الوميض */
     (function () { try { var t = JSON.parse(localStorage.getItem('nsd.theme')); if (t) document.documentElement.dataset.theme = t; } catch (e) {} })();
@@ -88,6 +88,8 @@
 </div>
 <!-- بطاقة التلميذ -->
 <div class="modal st-modal" id="stm" role="dialog" aria-modal="true" aria-label="بطاقة التلميذ" hidden><div class="modal-card st-card" id="st-card"></div></div>
+<!-- تسلسل دروس مادة في قسم -->
+<div class="modal st-modal" id="lsm" role="dialog" aria-modal="true" aria-label="تسلسل الدروس" hidden><div class="modal-card st-card" id="lsm-card"></div></div>
 <!-- نافذة عذر الغياب -->
 <div class="modal" id="exm" role="dialog" aria-modal="true" aria-labelledby="ex-title" hidden>
   <form class="modal-card" id="ex-form" autocomplete="off">
@@ -273,24 +275,28 @@
   </div>
   <!-- ⑤ الملاحظات (لكل المستخدمين) -->
   <div class="view" id="v-les" hidden>
-    <section class="kpis" id="kpis-les"></section>
+    <div class="lsubj" id="lsubj" role="group" aria-label="المواد"></div>
+    <div class="lcards" id="lcards"></div>
     <section class="card">
-      <div class="c-h"><h2>تغطية المنهاج</h2><p>عدد الدروس لكل مادة في كل قسم وتاريخ آخر درس. الخانة الحمراء: مادة من منهاج القسم لم تُدرَّس في الفترة. اضغط على خانة لرؤية تسلسل دروسها.</p></div>
-      <div class="tbl-wrap"><table class="tbl lmx" id="t-lmx"></table></div>
-    </section>
-    <section class="card lseq-card" id="lseq-card" hidden>
-      <div class="c-h"><h2 id="lseq-t"></h2><p id="lseq-p"></p></div>
-      <div id="lseq"></div>
+      <div class="lh"><h2>الأقسام × المواد</h2><details class="qh"><summary aria-label="شرح">؟</summary><p>الدائرة الملوّنة: عدد الدروس (كلما كبرت كثرت الدروس). الدائرة الحمراء الفارغة: مادة مقررة للقسم لم تُدرَّس في الفترة. اضغط على دائرة لرؤية تسلسل دروسها.</p></details></div>
+      <div class="tbl-wrap"><table class="lmx2" id="t-lmx"></table></div>
     </section>
     <section class="card">
-      <div class="c-h"><h2>تنبيهات الجودة</h2><p>عناوين تكررت في نفس القسم والمادة، مواد لم تُدرَّس منذ أكثر من 14 يوماً، ودروس بعنوان فارغ أو عام.</p></div>
-      <div class="lalerts" id="lalerts"></div>
+      <div class="lh"><h2>الدروس كل أسبوع</h2><details class="qh"><summary aria-label="شرح">؟</summary><p>عدد الدروس في كل أسبوع دراسة، ملوّنة حسب المادة. أسابيع العطل لا تظهر.</p></details></div>
+      <div class="lweeks" id="lweeks"></div>
     </section>
     <section class="card">
-      <div class="c-h"><h2>سجل الدروس</h2><p>كل درس بعنوانه، مرتبة حسب الأسابيع. يتبع الفلاتر الحالية.</p></div>
-      <div class="lsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="lq" type="search" placeholder="ابحث في عناوين الدروس…" autocomplete="off" aria-label="بحث في عناوين الدروس"></div>
-      <div class="llog" id="llog"></div>
-      <button class="more" id="llog-more" type="button" hidden></button>
+      <div class="lh"><h2>التنبيهات</h2><details class="qh"><summary aria-label="شرح">؟</summary><p>مكرر: نفس العنوان في نفس القسم والمادة. متوقفة: مادة مقررة لم تُدرَّس منذ أكثر من 14 يوماً. بلا عنوان: دروس بعنوان فارغ أو عام مثل «درس» أو «مراجعة».</p></details></div>
+      <div class="lbadges" id="lbadges"></div>
+      <div class="lalist" id="lalist"></div>
+    </section>
+    <section class="card">
+      <button class="llogbtn" id="llog-tg" type="button" aria-expanded="false"></button>
+      <div id="llog-box" hidden>
+        <div class="lsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="lq" type="search" placeholder="ابحث في عناوين الدروس…" autocomplete="off" aria-label="بحث في عناوين الدروس"></div>
+        <div class="llog" id="llog"></div>
+        <button class="more" id="llog-more" type="button" hidden></button>
+      </div>
     </section>
   </div>
 
@@ -312,6 +318,6 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/crossfilter2/1.5.4/crossfilter.min.js"></script>
   <script src="config.js?v=1"></script>
-  <script src="dash.js?v=15"></script>
+  <script src="dash.js?v=16"></script>
 </body>
 </html>
