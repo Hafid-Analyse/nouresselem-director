@@ -473,3 +473,54 @@ button.sc { cursor: pointer; }
 .sc .dot, .slegend .dot { position: absolute; bottom: 3px; left: 50%; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #0B5A37; border: 0; box-shadow: none; }
 .slegend .dot { position: static; margin: 0; width: 9px; height: 9px; }
 .slegend .c-miss, .slegend .c-hol { width: 14px; height: 14px; }
+
+/* ───────── الإصدار 14: أكثر عن الدروس ───────── */
+.lmx th, .lmx td { text-align: center; white-space: nowrap; }
+.lmx thead th:first-child, .lmx tbody th { text-align: start; }
+.lmx tbody th small { display: block; font-weight: 400; color: var(--muted); font-size: .72rem; }
+.lmx td.lc, .lmx td.lz { cursor: pointer; border-radius: 10px; }
+.lmx td.lc { background: color-mix(in srgb, var(--p) var(--a), var(--surface)); }
+.lmx td.lc b { display: block; font-family: var(--f-ui); font-size: 1rem; }
+.lmx td.lc small { font-size: .68rem; color: var(--ink); opacity: .75; }
+.lmx td.lz { background: var(--bad-soft); color: var(--bad); font-family: var(--f-ui); font-weight: 700; }
+.lmx td.lna { color: var(--muted); opacity: .5; }
+.lmx td.on { outline: 2px solid var(--ink); outline-offset: -2px; }
+.lmx td.lc:hover, .lmx td.lz:hover { outline: 2px solid var(--p-3); outline-offset: -2px; }
+.lseq-card { border: 2px solid var(--p-soft); }
+.lrow { display: grid; grid-template-columns: 30px 120px 1fr; gap: 10px; align-items: start; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.lrow .ln { width: 26px; height: 26px; border-radius: 50%; background: var(--p-soft); color: var(--p); display: grid; place-items: center; font-family: var(--f-ui); font-size: .78rem; font-weight: 700; }
+.lrow .ld, .llr .ld { font-family: var(--f-ui); font-size: .8rem; color: var(--muted); padding-top: 3px; }
+.lt { font-size: .95rem; line-height: 1.6; }
+.lt small { display: block; color: var(--muted); font-size: .78rem; }
+.lrep, .lvag { font-style: normal; font-family: var(--f-ui); font-size: .7rem; font-weight: 600; border-radius: 99px; padding: 0 8px; }
+.lrep { background: var(--warn-soft); color: var(--warn); } .lvag { background: var(--surface-2); color: var(--muted); }
+.lgap { text-align: center; font-family: var(--f-ui); font-size: .76rem; color: var(--bad); background: var(--bad-soft); border-radius: 99px; padding: 3px 10px; margin: 6px auto; width: fit-content; }
+.lalerts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.lal h4 { font-family: var(--f-ui); font-size: .92rem; display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.lal h4 small { color: var(--muted); font-weight: 500; }
+.lal h4 i { width: 10px; height: 10px; border-radius: 50%; }
+.la-dup { background: var(--warn); } .la-stale { background: var(--bad); } .la-vag { background: var(--muted); }
+.lai { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.lai b { display: block; font-size: .9rem; } .lai span { font-size: .8rem; color: var(--muted); }
+.lsearch { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--surface-2); border-radius: 12px; padding: 0 12px; margin-bottom: 10px; }
+.lsearch svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; flex: none; }
+.lsearch input { flex: 1; border: 0; background: none; color: var(--ink); font-family: var(--f-text); font-size: .95rem; padding: 10px 0; outline: none; min-width: 0; }
+.lwk { display: flex; justify-content: space-between; align-items: center; font-family: var(--f-ui); font-weight: 600; font-size: .84rem; color: var(--p); background: var(--p-soft); border-radius: 10px; padding: 6px 12px; margin: 12px 0 4px; }
+.lwk small { color: var(--muted); font-weight: 500; }
+.llr { display: grid; grid-template-columns: 120px 150px 110px 1fr; gap: 10px; align-items: start; padding: 9px 4px; border-bottom: 1px solid var(--line); }
+.llr .lcl { font-family: var(--f-ui); font-size: .84rem; } .llr .lcl small { display: block; color: var(--muted); font-size: .74rem; }
+.llr .lsj { font-family: var(--f-ui); font-size: .78rem; background: var(--surface-2); border-radius: 99px; padding: 2px 10px; width: fit-content; }
+@media (max-width: 760px) {
+  .llr { grid-template-columns: 1fr auto; gap: 4px 10px; }
+  .llr .lt { grid-column: 1 / -1; order: 4; }
+  .llr .ld { order: 1; } .llr .lsj { order: 2; justify-self: end; } .llr .lcl { order: 3; grid-column: 1 / -1; }
+  .lrow { grid-template-columns: 28px 1fr; } .lrow .lt { grid-column: 2; }
+}
+/* الرزنامة: الغياب إطار فقط · نقطة الاستظهار أوضح */
+.c-abs { background: transparent; color: var(--bad); box-shadow: inset 0 0 0 2px var(--bad); }
+.c-exc { background: transparent; color: var(--bad); box-shadow: none; outline: 2px dashed color-mix(in srgb, var(--bad) 70%, transparent); outline-offset: -3px; }
+.slegend .c-abs, .slegend .c-exc { width: 14px; height: 14px; }
+.sc .dot, .slegend .dot { width: 9px; height: 9px; margin-left: -4.5px; background: #0B6B3F; box-shadow: 0 0 0 2px #fff; }
+.sc .dot.no, .slegend .dot.no { background: #FFD000; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0,0,0,.12); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sc .dot:not(.no), :root:not([data-theme="light"]) .slegend .dot:not(.no) { background: #3DDC84; box-shadow: 0 0 0 2px #0E1C2E; } }
+:root[data-theme="dark"] .sc .dot:not(.no), :root[data-theme="dark"] .slegend .dot:not(.no) { background: #3DDC84; box-shadow: 0 0 0 2px #0E1C2E; }

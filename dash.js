@@ -167,7 +167,7 @@ function load(raw) {
     if (l[4]) { nt('off', [OFFR[l[5]], l[11]].filter(Boolean).join(' · ')); offs.push({ d, c, t, r: l[5] }); continue; }
     nt('gen', l[9]); nt('qur', l[10]);
     if (l[3] && l[6] > -1) quran.push({ d, c, t, q: l[6] });
-    for (const x of l[7]) lessons.push({ d, c, t, sj: x[0], st: x[1], to: x[2], tk: x[3] });
+    for (const x of l[7]) lessons.push({ d, c, t, sj: x[0], st: x[1], to: x[2], tk: x[3], ti: x[4] || '' });
   }
 
   // التقارير المطلوبة: لكل معلم قسم، في كل يوم دراسة لقسمه (عدا العطل). اليوم الجاري لا يُعدّ ناقصاً بعد
@@ -257,7 +257,7 @@ const F = { unit: 'month', d0: 0, d1: 0, cls: null, tch: null, lvl: null, typ: n
 let metric = 'att', tab = 'att', loaded = false, ver = '', syncedAt = 0;
 const more = { 't-stu': false, 't-rstu': false, 't-abs': false };
 const PAGE = 25;
-const TABS = { att: 'الحضور', abs: 'متابعة الغياب', rec: 'الاستظهار', rep: 'جودة التقارير', q: 'جودة التدريس', notes: 'الملاحظات' };
+const TABS = { att: 'الحضور', abs: 'متابعة الغياب', rec: 'الاستظهار', rep: 'جودة التقارير', q: 'جودة التدريس', notes: 'الملاحظات', les: 'أكثر عن الدروس' };
 
 function allowedByOthers() {
   const s = new Set();
@@ -760,8 +760,111 @@ async function qPump() {
   if (!Q.length && loaded && tab === 'abs') render();
 }
 
+/* ───────── ⑦ أكثر عن الدروس: تغطية المنهاج، تسلسل المادة، التنبيهات، سجل الدروس ───────── */
+const LES = { cell: null, q: '', shown: 60 };
+const VAGUE = new Set(['درس', 'دروس', 'مراجعه', 'مراجعات', 'تمارين', 'تمرين', 'تطبيقات', 'تطبيق', 'واجبات', 'واجب', 'تقويم', 'اختبار', 'حفظ', 'نشاط', 'انشطه', 'متابعه', 'لا يوجد', 'لا شيء', 'عام']);
+const isVague = t => { const n = norm(t).replace(/[^؀-ۿa-z0-9 ]/g, '').trim(); return !n || n.length < 4 || VAGUE.has(n); };
+const sjName = i => SJ[i] || 'غير محددة';
+// أسابيع الدراسة الفعلية في الفترة (أسبوع فيه يوم دراسة واحد على الأقل خارج العطل) لمجموعة أقسام
+function studyWeeks(list, d0, d1) {
+  const w = new Set();
+  for (let d = Math.max(d0, FIRST), e = Math.min(d1, NDAYS - 1); d <= e; d++) {
+    if (isHolD(d)) continue;
+    const wd = wdOf(START + d);
+    if (list.some(c => studies(c, wd))) w.add(periodOf('week', d)[0]);
+  }
+  return w.size;
+}
+function renderLes(ok) {
+  const L = cf2.allFiltered().slice();
+  const cl = selClasses(ok);
+  const e = Math.min(F.d1, NDAYS - 1);
+  // ── أ. المؤشرات
+  const titled = L.filter(x => x.ti && !isVague(x.ti));
+  const distinct = new Set(titled.map(x => x.c + '|' + x.sj + '|' + norm(x.ti))).size;
+  const wk = studyWeeks(cl, F.d0, e);
+  // ── ب. المصفوفة: الأعمدة = مواد منهاج مستويات الأقسام المختارة + مواد دُرِّست خارجه
+  const cols = [];
+  cl.forEach(c => CUR(c.lv).forEach(s => { if (cols.indexOf(s) < 0) cols.push(s); }));
+  L.forEach(x => { const s = sjName(x.sj); if (cols.indexOf(s) < 0) cols.push(s); });
+  const cell = new Map();
+  L.forEach(x => { const k = x.c + '|' + sjName(x.sj); const o = cell.get(k) || { n: 0, last: -1 }; o.n++; if (x.d > o.last) o.last = x.d; cell.set(k, o); });
+  let gaps = 0, max = 1;
+  cell.forEach(o => { if (o.n > max) max = o.n; });
+  cl.forEach(c => CUR(c.lv).forEach(s => { if (!cell.has(c.id + '|' + s)) gaps++; }));
+  $('kpis-les').innerHTML = kpiHTML([
+    { l: 'الدروس المسجّلة', v: fmt(L.length), s: `في ${fmt(cl.length)} قسم` },
+    { l: 'عناوين مختلفة', v: fmt(distinct), s: L.length ? `${fmt(L.length - titled.length)} درس بعنوان فارغ أو عام` : '—', bad: L.length - titled.length > 0 },
+    { l: 'الوتيرة', v: wk && cl.length ? (L.length / wk / cl.length).toFixed(1) : '—', s: `درس في الأسبوع لكل قسم · ${fmt(wk)} أسبوع دراسة` },
+    { l: 'مواد بلا دروس', v: fmt(gaps), s: 'خانات منهاج لم تُدرَّس في الفترة', bad: gaps > 0 }
+  ]);
+  const mxHead = `<thead><tr><th>القسم</th>${cols.map(s => `<th>${esc(s)}</th>`).join('')}<th>المجموع</th></tr></thead>`;
+  const mxBody = cl.length ? cl.map(c => {
+    const cur = CUR(c.lv); let tot = 0;
+    const tds = cols.map(s => {
+      const o = cell.get(c.id + '|' + s), inC = cur.indexOf(s) > -1, k = c.id + '|' + s, sel = LES.cell === k;
+      if (!o) return inC ? `<td class="lz${sel ? ' on' : ''}" data-lc="${esc(k)}" title="لم تُدرَّس في الفترة">0</td>` : '<td class="lna">—</td>';
+      tot += o.n;
+      const a = Math.round(12 + 58 * o.n / max);
+      return `<td class="lc${sel ? ' on' : ''}" data-lc="${esc(k)}" style="--a:${a}%"><b>${fmt(o.n)}</b><small>${dTiny(o.last)}</small></td>`;
+    }).join('');
+    return `<tr><th class="nm">${esc(c.name)}<small>${esc(LV[c.lv] || '')}</small></th>${tds}<td class="n"><b>${fmt(tot)}</b></td></tr>`;
+  }).join('') : `<tr><td colspan="${cols.length + 2}" class="empty">لا توجد أقسام في هذا الاختيار</td></tr>`;
+  $('t-lmx').innerHTML = mxHead + '<tbody>' + mxBody + '</tbody>';
+  // ── ج. تسلسل المادة
+  const sc = $('lseq-card');
+  if (LES.cell && cl.some(c => LES.cell.startsWith(c.id + '|'))) {
+    const [ci, ...rest] = LES.cell.split('|'), sname = rest.join('|'), c = classes[+ci];
+    const seq = L.filter(x => x.c === c.id && sjName(x.sj) === sname).sort((a, b) => a.d - b.d || a.t - b.t);
+    const cnt = new Map(); seq.forEach(x => { if (x.ti && !isVague(x.ti)) { const k = norm(x.ti); cnt.set(k, (cnt.get(k) || 0) + 1); } });
+    const w = studyWeeks([c], F.d0, e), tset = new Set(seq.map(x => x.t));
+    $('lseq-t').textContent = `${sname} · ${c.name}`;
+    $('lseq-p').textContent = seq.length ? `${fmt(seq.length)} درس في ${fmt(w)} أسبوع دراسة · ${w ? (seq.length / w).toFixed(1) : '—'} درس في الأسبوع` : 'لم تُدرَّس هذه المادة في الفترة المختارة';
+    let prev = null, html = '';
+    seq.forEach((x, i) => {
+      if (prev != null && x.d - prev > 14) html += `<div class="lgap">انقطاع ${fmt(x.d - prev)} يوماً</div>`;
+      prev = x.d;
+      const k = x.ti && !isVague(x.ti) ? norm(x.ti) : '', rep = k && cnt.get(k) > 1;
+      html += `<div class="lrow"><span class="ln">${i + 1}</span><span class="ld">${dShort(x.d)}</span>
+        <div class="lt">${x.ti ? esc(x.ti) : '<span class="muted-t">بلا عنوان</span>'}${rep ? ` <em class="lrep">مكرر ×${cnt.get(k)}</em>` : ''}${x.ti && isVague(x.ti) ? ' <em class="lvag">عنوان عام</em>' : ''}
+        <small>${x.st.map(s => esc(ST[s] || '')).filter(Boolean).join(' · ') || '—'}${x.to.length ? ' · وسيلة: ' + x.to.map(s => esc(TO[s] || '')).join('، ') : ''}${tset.size > 1 ? ' · ' + esc(teachers[x.t].name) : ''}</small></div></div>`;
+    });
+    $('lseq').innerHTML = html || '<p class="snote">—</p>';
+    sc.hidden = false;
+  } else sc.hidden = true;
+  // ── هـ. التنبيهات
+  const dup = new Map();
+  titled.forEach(x => { const k = x.c + '|' + x.sj + '|' + norm(x.ti); const o = dup.get(k) || { x, ds: [] }; o.ds.push(x.d); dup.set(k, o); });
+  const dups = [...dup.values()].filter(o => o.ds.length > 1).sort((a, b) => b.ds.length - a.ds.length);
+  const lastAll = new Map();
+  lessons.forEach(x => { if (x.d > e) return; const k = x.c + '|' + sjName(x.sj); if (!lastAll.has(k) || x.d > lastAll.get(k)) lastAll.set(k, x.d); });
+  const stale = [];
+  cl.forEach(c => CUR(c.lv).forEach(s => { const l = lastAll.get(c.id + '|' + s); if (l == null) stale.push({ c, s, n: null }); else if (e - l > 14) stale.push({ c, s, n: e - l }); }));
+  stale.sort((a, b) => (b.n == null ? 1e9 : b.n) - (a.n == null ? 1e9 : a.n));
+  const vg = new Map(); L.forEach(x => { if (!x.ti || isVague(x.ti)) vg.set(x.t, (vg.get(x.t) || 0) + 1); });
+  const vgs = [...vg.entries()].sort((a, b) => b[1] - a[1]);
+  const lim = (arr, f) => arr.slice(0, 8).map(f).join('') + (arr.length > 8 ? `<p class="snote">و${fmt(arr.length - 8)} أخرى</p>` : '');
+  $('lalerts').innerHTML = `
+    <div class="lal"><h4><i class="la-dup"></i>عناوين مكررة <small>${fmt(dups.length)}</small></h4>${dups.length ? lim(dups, o => `<div class="lai"><b>«${esc(o.x.ti)}»</b><span>${esc(classes[o.x.c].name)} · ${esc(sjName(o.x.sj))} · ${fmt(o.ds.length)} مرات (${o.ds.sort((a, b) => a - b).map(dTiny).join('، ')})</span></div>`) : '<p class="snote">لا تكرار ✓</p>'}</div>
+    <div class="lal"><h4><i class="la-stale"></i>مواد متوقفة <small>${fmt(stale.length)}</small></h4>${stale.length ? lim(stale, o => `<div class="lai"><b>${esc(o.s)}</b><span>${esc(o.c.name)} · ${o.n == null ? 'لم تُدرَّس منذ بداية الموسم' : `آخر درس قبل ${fmt(o.n)} يوماً`}</span></div>`) : '<p class="snote">كل المواد دُرِّست خلال آخر 14 يوماً ✓</p>'}</div>
+    <div class="lal"><h4><i class="la-vag"></i>عناوين فارغة أو عامة <small>${fmt(vgs.reduce((a, x) => a + x[1], 0))}</small></h4>${vgs.length ? lim(vgs, ([t, n]) => `<div class="lai"><b>${esc(teachers[t].name)}</b><span>${fmt(n)} درس بلا عنوان واضح</span></div>`) : '<p class="snote">كل العناوين واضحة ✓</p>'}</div>`;
+  // ── د. سجل الدروس
+  const q = norm(LES.q);
+  const rows = L.filter(x => !q || norm(x.ti).indexOf(q) > -1).sort((a, b) => b.d - a.d || a.c - b.c);
+  let html = '', wkey = null;
+  rows.slice(0, LES.shown).forEach(x => {
+    const w0 = periodOf('week', x.d)[0];
+    if (w0 !== wkey) { wkey = w0; const n = rows.filter(y => periodOf('week', y.d)[0] === w0).length; html += `<div class="lwk">أسبوع ${dTiny(w0)} – ${dTiny(w0 + 6)}<small>${fmt(n)} درس</small></div>`; }
+    html += `<div class="llr"><span class="ld">${dShort(x.d)}</span><span class="lcl">${esc(classes[x.c].name)}<small>${esc(teachers[x.t].name)}</small></span><span class="lsj">${esc(sjName(x.sj))}</span>
+      <span class="lt">${x.ti ? esc(x.ti) : '<span class="muted-t">بلا عنوان</span>'}<small>${x.st.map(s => esc(ST[s] || '')).filter(Boolean).join(' · ')}${x.to.length ? ' · ' + x.to.map(s => esc(TO[s] || '')).join('، ') : ''}</small></span></div>`;
+  });
+  $('llog').innerHTML = html || `<p class="snote" style="padding:14px 0">${q ? 'لا يوجد درس بهذا العنوان' : 'لا توجد دروس في هذا الاختيار'}</p>`;
+  const mb = $('llog-more'); mb.hidden = rows.length <= LES.shown; mb.textContent = `عرض المزيد (${fmt(rows.length - LES.shown)})`;
+  return [L.length, lessons.length, 'درس'];
+}
+
 /* ───────── الرسم العام ───────── */
-const RENDER = { att: renderAtt, abs: renderAbs, rec: renderRec, rep: renderRep, q: renderQual, notes: renderNotes };
+const RENDER = { att: renderAtt, abs: renderAbs, rec: renderRec, rep: renderRep, q: renderQual, notes: renderNotes, les: renderLes };
 function render() {
   if (!loaded) return;
   const t0 = performance.now();
@@ -870,6 +973,10 @@ function bind() {
   $('s-clear').addEventListener('click', () => { Object.assign(F, { cls: null, tch: null, lvl: null, typ: null, stu: null, subj: null, strat: null }); setPeriod('month', NDAYS - 1); render(); });
   $('ntypes').addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if (!b) return; ntype = b.dataset.n; notesShown = 50; render(); });
   $('notes-more').addEventListener('click', () => { notesShown += 50; render(); });
+  // أكثر عن الدروس
+  $('t-lmx').addEventListener('click', e => { const td = e.target.closest('[data-lc]'); if (!td) return; LES.cell = LES.cell === td.dataset.lc ? null : td.dataset.lc; render(); if (LES.cell) setTimeout(() => $('lseq-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 30); });
+  $('lq').addEventListener('input', () => { LES.q = $('lq').value; LES.shown = 60; render(); });
+  $('llog-more').addEventListener('click', () => { LES.shown += 60; render(); });
   // متابعة الغياب: الحالة + فتح نافذة العذر
   $('astat').addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (!b) return; astat = b.dataset.a; more['t-abs'] = false; render(); });
   $('abs-more').addEventListener('click', () => { more['t-abs'] = !more['t-abs']; render(); });
@@ -1077,7 +1184,7 @@ function stuCal(sid, byD, cls) {
       else if (hol && st) k2 = 'c-hol';
       else if (missD.has(d)) k2 = 'c-miss';
       else if (st && inR) k2 = 'c-none';
-      const dot = o && o.a !== 2 && o.r && canSee('rec') ? '<i class="dot"></i>' : '';
+      const dot = o && o.a !== 2 && canSee('rec') ? (o.r ? '<i class="dot"></i>' : '<i class="dot no"></i>') : '';
       const day = ymd(d)[2], click = o || (hol && st) || k2 === 'c-miss';
       cells += click ? `<button type="button" class="sc ${k2}${inR ? '' : ' out'}${STP.pick === d ? ' sel' : ''}" data-sd="${d}">${day}${dot}</button>` : `<span class="sc ${k2}${inR ? '' : ' out'}">${day}</span>`;
     }
@@ -1139,7 +1246,7 @@ function stuPaint() {
     ${grades}
     ${cmp ? `<section class="ssec"><h4>مقارنة بقسمه</h4>${cmp}<p class="snote">نسبته مقابل متوسط تلاميذ قسمه في نفس الفترة</p></section>` : ''}
     <section class="ssec"><h4>رزنامة الحصص</h4>
-      <div class="slegend">${canSee('att') ? '<span><i class="c-pres"></i>حاضر</span><span><i class="c-late"></i>متأخر</span><span><i class="c-abs"></i>غائب</span><span><i class="c-exc"></i>غياب بعذر مقبول</span>' : '<span><i class="c-pres"></i>حضر</span>'}<span><i class="c-hol"></i>عطلة</span><span><i class="c-miss"></i>لم يُرسل التقرير</span>${canSee('rec') ? '<span><i class="dot"></i>استظهر</span>' : ''}</div>
+      <div class="slegend">${canSee('att') ? '<span><i class="c-pres"></i>حاضر</span><span><i class="c-late"></i>متأخر</span><span><i class="c-abs"></i>غائب</span><span><i class="c-exc"></i>غياب بعذر مقبول</span>' : '<span><i class="c-pres"></i>حضر</span>'}<span><i class="c-hol"></i>عطلة</span><span><i class="c-miss"></i>لم يُرسل التقرير</span>${canSee('rec') ? '<span><i class="dot"></i>استظهر</span><span><i class="dot no"></i>لم يستظهر</span>' : ''}</div>
       ${stuCal(sid, byD, cls)}
       <p class="sday" id="sday">${STP.pick != null ? stuDay(sid, STP.pick, byD.get(STP.pick)) : 'اضغط على يوم لرؤية تفاصيله'}</p>
     </section>
